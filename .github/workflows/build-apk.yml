@@ -8,19 +8,26 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Ekstrak proyek
-        run: unzip -q android-project.zip -d proyek
-      - uses: actions/setup-java@v4
+        run: |
+          ls -la
+          ZIP=$(ls *.zip 2>/dev/null | head -n1)
+          if [ -z "$ZIP" ]; then echo "ERROR: file .zip tidak ditemukan di repo. Upload android-project.zip dulu."; exit 1; fi
+          echo "Memakai $ZIP"
+          unzip -q "$ZIP" -d proyek
+          DIR=$(dirname "$(find proyek -name settings.gradle | head -n1)")
+          echo "ANDROID_DIR=$DIR" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
       - name: Build APK
-        run: gradle -p proyek/android assembleDebug
+        run: gradle -p "$ANDROID_DIR" assembleDebug --stacktrace
       - name: Publikasikan di Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp proyek/android/app/build/outputs/apk/debug/app-debug.apk VoltCek.apk
+          cp "$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk" VoltCek.apk
           gh release create "v${{ github.run_number }}" VoltCek.apk --repo "${{ github.repository }}" --title "VoltCek v${{ github.run_number }}" --notes "Unduh VoltCek.apk lalu pasang di HP."
