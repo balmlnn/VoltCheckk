@@ -11,21 +11,26 @@ jobs:
       - uses: actions/checkout@v5
       - name: Ekstrak proyek
         run: |
-          ls -la
           ZIP=$(ls *.zip 2>/dev/null | head -n1)
           if [ -z "$ZIP" ]; then echo "ERROR: file .zip tidak ditemukan di repo. Upload android-project.zip dulu."; exit 1; fi
-          echo "Memakai $ZIP"
           unzip -q "$ZIP" -d proyek
           DIR=$(dirname "$(find proyek -name settings.gradle | head -n1)")
           echo "ANDROID_DIR=$DIR" >> "$GITHUB_ENV"
+          # Pakai mirror Maven Central milik Google agar tidak kena 429
+          sed -i 's#mavenCentral()#maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }; mavenCentral()#g' "$DIR/settings.gradle"
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
-      - name: Terima lisensi Android SDK (SDK sudah tersedia di runner)
+      - name: Terima lisensi Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
-      - name: Build APK
-        run: gradle -p "$ANDROID_DIR" assembleDebug --stacktrace
+      - name: Build APK (ulang otomatis sampai 3x)
+        run: |
+          for i in 1 2 3; do
+            gradle -p "$ANDROID_DIR" assembleDebug && exit 0
+            echo "Percobaan $i gagal, mengulang dalam 20 detik..."; sleep 20
+          done
+          exit 1
       - name: Publikasikan di Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
